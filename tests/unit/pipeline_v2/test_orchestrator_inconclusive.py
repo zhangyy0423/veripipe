@@ -12,9 +12,11 @@ import unittest
 from pathlib import Path
 
 from pipeline_v2.ledger import Ledger
+from pipeline_v2.oracle_l2 import evaluate_l2_oracle
 from pipeline_v2.orchestrator import (
     ExecutionResult,
     ExecutionScenario,
+    MockExecutor,
     PipelineV2Orchestrator,
 )
 
@@ -41,7 +43,7 @@ class FixedExecutor:
 
 
 class OrchestratorInconclusiveTest(unittest.TestCase):
-    def _scenario(self):
+    def _scenario(self, entry=ENTRY):
         return ExecutionScenario(
             scenario_id="hop-empty",
             step_id="terminal",
@@ -49,7 +51,7 @@ class OrchestratorInconclusiveTest(unittest.TestCase):
             oracle_level="L2",
             oracle_strategy="machine_check",
             llm_involvement="none",
-            semantic_map_entry=ENTRY,
+            semantic_map_entry=entry,
         )
 
     def _run(self, executor, scenario):
@@ -96,10 +98,6 @@ class OrchestratorInconclusiveTest(unittest.TestCase):
                          "observation: observed_state.field")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ObservedWhenContractTest(OrchestratorInconclusiveTest):
     """An entry that declares observed_when forces the sampling method."""
 
@@ -129,3 +127,42 @@ class ObservedWhenContractTest(OrchestratorInconclusiveTest):
                                   semantic_map_entry=self._entry("turn-end-fold")))
         self.assertEqual(out.inconclusive_count, 1)
         self.assertIn("observed_when.mismatch", out.frustration_reasons["hop-ts2"])
+
+    def test_matching_sampling_files_reproduced_failure(self):
+        scenario = self._scenario(self._entry("turn-end-fold"))
+        failure = ExecutionResult(observed_state={"ready": False}, observed_at="turn-end-fold")
+        executor = MockExecutor({scenario.scenario_id: [failure]})
+        out, _tmp = self._run(executor, scenario)
+        self.assertGreater(executor.call_count(scenario.scenario_id), 1)
+        self.assertEqual(out.reported_count, 1)
+        self.assertEqual(out.observed_count, 0)
+        self.assertEqual(out.inconclusive_count, 0)
+
+    def test_missing_or_wrong_sampling_on_recheck_withholds_failure(self):
+        scenario = self._scenario(self._entry("turn-end-fold"))
+        initial = ExecutionResult(observed_state={"ready": False}, observed_at="turn-end-fold")
+        for observed_at in (None, "live-projection"):
+            with self.subTest(observed_at=observed_at):
+                recheck = ExecutionResult(observed_state={"ready": False}, observed_at=observed_at)
+                executor = MockExecutor({scenario.scenario_id: [initial, recheck]})
+                out, _tmp = self._run(executor, scenario)
+                self.assertGreater(executor.call_count(scenario.scenario_id), 1)
+                self.assertEqual(out.reported_count, 0)
+                self.assertEqual(out.observed_count, 1)
+
+    def test_all_oracle_verdicts_preserve_sampling(self):
+        entry = self._entry("turn-end-fold")
+        for state, status in (({"ready": True}, "pass"), ({"ready": False}, "fail"),
+                              ({}, "inconclusive")):
+            with self.subTest(status=status):
+                result = evaluate_l2_oracle(
+                    entry, state, scenario_id="hop-ts", step_id="terminal",
+                    llm_involvement="none", observed_at="turn-end-fold",
+                )
+                self.assertEqual(result.status, status)
+                self.assertEqual(result.observed_at, "turn-end-fold")
+                self.assertEqual(result.observed_when, "turn-end-fold")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -34,17 +34,19 @@ export PYTHONPATH="$PWD/shared-skills/pipeline-v2/scripts:$PYTHONPATH"
 python3 -m pipeline_v2.orchestrator --help
 ```
 
-From PyPI:
+From PyPI (v0.1.1):
 
 ```bash
-pip install veripipe
+pip install veripipe==0.1.1
 
-veripipe --help
-veripipe-report --result batch.json
-veripipe-mcp
+python3 -m pipeline_v2.orchestrator --help
+python3 -m pipeline_v2.fp_report --result batch.json
+python3 -m pipeline_v2_mcp
 ```
 
-Or the latest `main` from GitHub: `pip install "git+https://github.com/zhangyy0423/veripipe"`.
+The short commands `veripipe`, `veripipe-report`, and `veripipe-mcp` are
+unreleased on `main` and will ship in the next PyPI release. To use them now,
+install `main` with `pip install "git+https://github.com/zhangyy0423/veripipe"`.
 
 ## Run a batch
 
@@ -59,7 +61,7 @@ python3 -m pipeline_v2.orchestrator \
 Summarize any run into an auditable number:
 
 ```bash
-veripipe-report --result /tmp/result.json
+python3 -m pipeline_v2.fp_report --result /tmp/result.json
 ```
 
 ## Wire it into an MCP host

@@ -21,8 +21,8 @@ zero-dependency MCP server so any MCP host can drive it.
 **Who it's for:** teams running AI agents against web/HTTP products who are
 tired of triaging confident-but-wrong bug reports.
 
-**Get it:** `pip install veripipe` — v0.1.1 on [PyPI](https://pypi.org/project/veripipe/);
-`veripipe`, `veripipe-report`, and `veripipe-mcp` are on PATH.
+**Get it:** `pip install veripipe` — v0.1.1 on [PyPI](https://pypi.org/project/veripipe/).
+Run `python3 -m pipeline_v2.orchestrator --help` to get started.
 For dsh hosts: the [`dsh-veripipe`](https://github.com/zhangyy0423/dsh-veripipe)
 plugin (per-turn completion receipts) is listed in
 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin).
@@ -114,7 +114,7 @@ and unreviewed product knowledge never live here.
 
 ## Install
 
-From source (recommended while unpublished):
+From source:
 
 ```bash
 git clone <this-repo> veripipe
@@ -124,17 +124,19 @@ export PYTHONPATH="$PWD/shared-skills/pipeline-v2/scripts:$PYTHONPATH"
 python3 -m pipeline_v2.orchestrator --help
 ```
 
-Install from PyPI:
+Install from PyPI (v0.1.1):
 
 ```bash
-pip install veripipe          # installs pipeline_v2 + pipeline_v2_mcp (pulls PyYAML)
+pip install veripipe==0.1.1   # installs pipeline_v2 + pipeline_v2_mcp (pulls PyYAML)
 
-veripipe --help               # run a verification batch
-veripipe-report --result batch.json   # anti-false-positive funnel summary
-veripipe-mcp                  # stdio MCP server
+python3 -m pipeline_v2.orchestrator --help
+python3 -m pipeline_v2.fp_report --result batch.json
+python3 -m pipeline_v2_mcp
 ```
 
-Or install the latest `main` from GitHub:
+The short commands `veripipe`, `veripipe-report`, and `veripipe-mcp` are
+unreleased on `main` and will ship in the next PyPI release. To use them now,
+install `main` from GitHub:
 
 ```bash
 pip install "git+https://github.com/zhangyy0423/veripipe"

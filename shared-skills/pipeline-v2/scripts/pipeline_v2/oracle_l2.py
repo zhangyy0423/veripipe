@@ -192,24 +192,31 @@ def evaluate_l2_oracle(
         raw_when = expected_terminal.get("observed_when")
         if raw_when is not None:
             declared_when = str(raw_when).strip() or None
+    observed_when = declared_when or observed_at or "unspecified"
     if not isinstance(expected_terminal, Mapping):
-        return _inconclusive(entry_id, "", {}, {}, "expected_terminal_state", observed_at)
+        return _inconclusive(
+            entry_id, "", {}, {}, "expected_terminal_state",
+            observed_at=observed_at, observed_when=observed_when,
+        )
     if declared_when:
         if not observed_at:
             return _inconclusive(
                 entry_id, "", {}, {}, "observed_when.undeclared",
-                observed_at=observed_at, observed_when=str(declared_when),
+                observed_at=observed_at, observed_when=observed_when,
             )
         if str(observed_at) != declared_when:
             return _inconclusive(
                 entry_id, "", {}, {},
                 f"observed_when.mismatch (expected {declared_when}, got {observed_at})",
-                observed_at=observed_at, observed_when=str(declared_when),
+                observed_at=observed_at, observed_when=observed_when,
             )
 
     assertion_type = str(expected_terminal.get("assertion_type", "")).strip()
     if assertion_type not in ASSERTION_TYPE_REGISTRY:
-        return _inconclusive(entry_id, assertion_type, {}, {}, "expected_terminal_state.assertion_type")
+        return _inconclusive(
+            entry_id, assertion_type, {}, {}, "expected_terminal_state.assertion_type",
+            observed_at=observed_at, observed_when=observed_when,
+        )
     machine_check = expected_terminal.get("machine_check")
     check_errors = validate_machine_check(machine_check)
     if check_errors:
@@ -222,6 +229,7 @@ def evaluate_l2_oracle(
             _expected_state(expected_terminal, machine_check, None),
             {},
             reason,
+            observed_at=observed_at, observed_when=observed_when,
         )
     if not isinstance(observed_state, Mapping):
         return _inconclusive(
@@ -230,13 +238,17 @@ def evaluate_l2_oracle(
             _expected_state(expected_terminal, machine_check, None),
             {},
             "observed_state",
+            observed_at=observed_at, observed_when=observed_when,
         )
 
     outcome, expected, actual, reason = _run_machine_check(machine_check, observed_state)
     expected_state = _expected_state(expected_terminal, machine_check, expected)
     actual_state = _actual_state(machine_check, actual)
     if outcome == "inconclusive":
-        return _inconclusive(entry_id, assertion_type, expected_state, actual_state, reason)
+        return _inconclusive(
+            entry_id, assertion_type, expected_state, actual_state, reason,
+            observed_at=observed_at, observed_when=observed_when,
+        )
     diff = {} if outcome == "pass" else _diff(machine_check, expected, actual)
     result = OracleL2Result(
         status=outcome,
@@ -248,7 +260,7 @@ def evaluate_l2_oracle(
         actual_state=actual_state,
         diff=diff,
         observed_at=observed_at,
-        observed_when=str(declared_when) if declared_when else (observed_at or "unspecified"),
+        observed_when=observed_when,
     )
     if outcome == "fail":
         failure_signal = FailureSignal(
@@ -273,6 +285,8 @@ def evaluate_l2_oracle(
             expected_state=result.expected_state,
             actual_state=result.actual_state,
             diff=result.diff,
+            observed_at=result.observed_at,
+            observed_when=result.observed_when,
             failure_signal=failure_signal,
         )
     return result

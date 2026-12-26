@@ -858,6 +858,7 @@ class PipelineV2Orchestrator:
                 llm_involvement=scenario.llm_involvement,
                 nondeterministic_sources=list(scenario.nondeterministic_sources),
                 static_certified=scenario.static_certified,
+                observed_at=result.observed_at,
             )
             if oracle.failure_signal is None:
                 return None
