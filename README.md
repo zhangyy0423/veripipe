@@ -21,8 +21,9 @@ zero-dependency MCP server so any MCP host can drive it.
 **Who it's for:** teams running AI agents against web/HTTP products who are
 tired of triaging confident-but-wrong bug reports.
 
-**Get it:** `pip install veripipe` — v0.1.1 on [PyPI](https://pypi.org/project/veripipe/).
-Run `python3 -m pipeline_v2.orchestrator --help` to get started.
+**Get it:** `pip install veripipe` from [PyPI](https://pypi.org/project/veripipe/).
+The 0.1.2 package includes `veripipe`, `veripipe-report`, and `veripipe-mcp`.
+Run `veripipe --help` to get started.
 For dsh hosts: the [`dsh-veripipe`](https://github.com/zhangyy0423/dsh-veripipe)
 plugin (per-turn completion receipts) is listed in
 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin).
@@ -124,22 +125,14 @@ export PYTHONPATH="$PWD/shared-skills/pipeline-v2/scripts:$PYTHONPATH"
 python3 -m pipeline_v2.orchestrator --help
 ```
 
-Install from PyPI (v0.1.1):
+The 0.1.2 package installs three commands on PATH:
 
 ```bash
-pip install veripipe==0.1.1   # installs pipeline_v2 + pipeline_v2_mcp (pulls PyYAML)
+pip install veripipe==0.1.2   # installs pipeline_v2 + pipeline_v2_mcp (pulls PyYAML)
 
-python3 -m pipeline_v2.orchestrator --help
-python3 -m pipeline_v2.fp_report --result batch.json
-python3 -m pipeline_v2_mcp
-```
-
-The short commands `veripipe`, `veripipe-report`, and `veripipe-mcp` are
-unreleased on `main` and will ship in the next PyPI release. To use them now,
-install `main` from GitHub:
-
-```bash
-pip install "git+https://github.com/zhangyy0423/veripipe"
+veripipe --help
+veripipe-report --result batch.json
+veripipe-mcp
 ```
 
 ## Quickstart
@@ -223,8 +216,11 @@ python3 -m pipeline_v2_mcp
 | `change_impact` | Compute change impact from a code map | read-only |
 | `query_ledger` | Query batches/cases/hits from a ledger | read-only |
 
-`run_batch` and `run_loop` default to `dry_run=true`; publishing requires an
-explicit opt-out and still only writes to the local queue. `query_ledger`
+`run_batch` and `run_loop` require explicit `dry_run=true` and non-empty
+`adapter`, `semantic_map`, and `report` paths for `executor="external"`.
+They replay the report offline without running the adapter command.
+Other executors default to dry-run. Publication intent stays in the local queue.
+`query_ledger`
 refuses to run if the ledger file does not already exist — it never creates an
 empty database as a side effect.
 

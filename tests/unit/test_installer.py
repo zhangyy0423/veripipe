@@ -457,7 +457,7 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(payload["status"], "healthy")
         self.assertEqual([item["product"] for item in payload["products"]], ["sample"])
 
-    def test_path_traversal_and_target_symlink_escape_are_rejected(self):
+    def test_path_traversal_is_rejected(self):
         traversal = self._run(
             "--product",
             "../sample",
@@ -467,7 +467,13 @@ class InstallerTest(unittest.TestCase):
         self.assertNotEqual(traversal.returncode, 0)
         self.assertIn("safe product name", traversal.stderr)
 
-        (self.product_cwd / ".codex").symlink_to(self.outside, target_is_directory=True)
+    def test_target_symlink_escape_is_rejected(self):
+        try:
+            (self.product_cwd / ".codex").symlink_to(self.outside, target_is_directory=True)
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314)")
+            raise
         escaped = self._run(
             "--product",
             "sample",

@@ -34,19 +34,15 @@ export PYTHONPATH="$PWD/shared-skills/pipeline-v2/scripts:$PYTHONPATH"
 python3 -m pipeline_v2.orchestrator --help
 ```
 
-From PyPI (v0.1.1):
+The 0.1.2 package includes three console commands for batches, reports, and MCP:
 
 ```bash
-pip install veripipe==0.1.1
+pip install veripipe==0.1.2
 
-python3 -m pipeline_v2.orchestrator --help
-python3 -m pipeline_v2.fp_report --result batch.json
-python3 -m pipeline_v2_mcp
+veripipe --help
+veripipe-report --result batch.json
+veripipe-mcp
 ```
-
-The short commands `veripipe`, `veripipe-report`, and `veripipe-mcp` are
-unreleased on `main` and will ship in the next PyPI release. To use them now,
-install `main` with `pip install "git+https://github.com/zhangyy0423/veripipe"`.
 
 ## Run a batch
 
@@ -72,6 +68,12 @@ Claude Code, Codex, or your own client can drive it:
 ```bash
 python3 -m pipeline_v2_mcp
 ```
+
+For `run_batch` or `run_loop` with `executor="external"`, set `dry_run=true` explicitly and
+supply non-empty `adapter`, `semantic_map`, and `report` paths. MCP replays the
+report's `observed_states` offline and never invokes the adapter command.
+If the map specifies `observed_when`, include the matching `observed_at` next
+to `observed_state` in each report entry.
 
 See [`dsh-plugin.md`](dsh-plugin.md) for a host-by-host setup.
 

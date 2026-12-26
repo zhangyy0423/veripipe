@@ -6,7 +6,12 @@ versioning.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
 ### Added
+- MCP `run_batch` supports offline `external` replay. It requires explicit
+  `dry_run=true` and non-empty `adapter`, `semantic_map`, and `report` paths.
+  The same checks apply to `run_loop` so neither tool runs the adapter command.
 - Sampling-time contract (`expected_terminal_state.observed_when` + executor
   `observed_at`): when the semantic-map entry declares the moment a terminal
   state must be read at, a missing or different sampling method withholds the
@@ -22,6 +27,16 @@ versioning.
   exactly why instead of one opaque no-signal number.
 - The demo prints the L2 reason for every withheld verdict.
 
+### Fixed
+- Re-verification preserves `observed_at` so a reproduced failure sampled at
+  the required time can be reported.
+- `oracle_l2` retains `observed_when` and `observed_at` on pass, fail, and
+  inconclusive results.
+- The Windows installer skips directory fsync in `atomic_write` while keeping
+  file flush, fsync, and atomic replacement. Other platforms still sync the directory.
+
+### Changed
+- The bundled adapters declare `framework_version` 0.1.2 to match `VERSION`.
 
 ## [0.1.1] - 2026-10-09
 

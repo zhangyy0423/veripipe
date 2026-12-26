@@ -3,6 +3,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import yaml
 
 from pipeline_v2_mcp import server, tools
 
@@ -67,6 +70,13 @@ class HandshakeTest(unittest.TestCase):
 
 
 class ToolsListTest(unittest.TestCase):
+    def test_external_schema_requires_offline_inputs(self):
+        schema = next(t["inputSchema"] for t in tools.list_tools() if t["name"] == "run_batch")
+        self.assertIn("external", schema["properties"]["executor"]["enum"])
+        self.assertEqual(schema["if"]["properties"]["executor"]["const"], "external")
+        self.assertEqual(set(schema["then"]["required"]), {"dry_run", "adapter", "semantic_map", "report"})
+        self.assertIs(schema["then"]["properties"]["dry_run"]["const"], True)
+
     def test_tools_list_exposes_all_tools_with_schemas(self):
         response = server.handle_message(
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, _fresh_state()
@@ -111,6 +121,66 @@ class ToolCallTest(unittest.TestCase):
         self.assertTrue(result["isError"])
         self.assertEqual(result["structuredContent"]["module"], "code_map")
         self.assertNotEqual(result["structuredContent"]["returncode"], 0)
+
+    def test_external_rejects_unsafe_inputs_before_launch(self):
+        valid = {
+            "executor": "external", "dry_run": True, "adapter": "adapter.json",
+            "semantic_map": "map.yaml", "report": "states.json",
+        }
+        with patch.object(tools, "_run_module") as launch:
+            for field in ("dry_run", "adapter", "semantic_map", "report"):
+                invalid = (False, 1, "true") if field == "dry_run" else ("", "  ", 1)
+                for value in (None, *invalid):
+                    with self.subTest(field=field, value=value):
+                        args = valid.copy()
+                        if value is None:
+                            del args[field]
+                        else:
+                            args[field] = value
+                        for name in ("run_batch", "run_loop"):
+                            result = self._call(name, dict(args, product_cwd="."))
+                            self.assertTrue(result["isError"], name)
+                            self.assertIn(field, result["content"][0]["text"], name)
+            launch.assert_not_called()
+
+    def test_external_dry_run_sampling_contract(self):
+        fixtures = Path(__file__).resolve().parents[2] / "fixtures" / "pipeline_v2" / "external"
+        semantic_map = yaml.safe_load((fixtures / "semantic-map.yaml").read_text(encoding="utf-8"))
+        entry = semantic_map["entries"][0]
+        entry["expected_terminal_state"]["observed_when"] = "turn-end-fold"
+        for ready, observed_at, counts, reason in (
+            (True, "turn-end-fold", (1, 0, 0), None),
+            (False, "turn-end-fold", (0, 1, 0), None),
+            (True, None, (0, 0, 1), "observed_when.undeclared"),
+            (False, "live-projection", (0, 0, 1), "observed_when.mismatch"),
+        ):
+            with self.subTest(ready=ready, observed_at=observed_at), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                mapping = base / "semantic-map.yaml"
+                mapping.write_text(yaml.safe_dump(semantic_map), encoding="utf-8")
+                state = {"observed_state": {"ready": ready}}
+                if observed_at is not None:
+                    state["observed_at"] = observed_at
+                report = base / "states.json"
+                report.write_text(json.dumps({"observed_states": {entry["id"]: state}}), encoding="utf-8")
+                batch = self._call("run_batch", {
+                    "executor": "external", "dry_run": True,
+                    "adapter": str(fixtures / "adapter.external.json"),
+                    "semantic_map": str(mapping), "report": str(report),
+                    "ledger": str(base / "ledger.sqlite"),
+                    "queue": str(base / "queue.jsonl"), "brief": str(base / "brief.md"),
+                })
+                self.assertFalse(batch["isError"], batch["content"][0]["text"])
+                result = batch["structuredContent"]["result"]
+                self.assertEqual(result["executed_count"], 1)
+                self.assertEqual(
+                    (result["pass_count"], result["reported_count"], result["inconclusive_count"]),
+                    counts,
+                )
+                if reason:
+                    self.assertIn("observation: " + reason, result["frustration_reasons"]["sample-external-contract"])
+                else:
+                    self.assertEqual(result["frustration_reasons"], {})
 
     def test_run_batch_mock_dry_run_then_query_ledger(self):
         with tempfile.TemporaryDirectory() as tmp:

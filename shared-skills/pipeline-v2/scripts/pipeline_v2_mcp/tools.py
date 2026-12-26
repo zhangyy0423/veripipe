@@ -142,12 +142,23 @@ def _tool_preflight(args: Dict[str, Any]) -> Dict[str, Any]:
     return _run_module("orchestrator", argv, _call_timeout(args, AUDIT_TIMEOUT_SEC))
 
 
+def _validated_dry_run(args: Dict[str, Any]) -> bool:
+    if args.get("executor") != "external":
+        return _bool(args, "dry_run", True)
+    # Both batch and loop reach the adapter command without a dry-run report.
+    if not _bool(args, "dry_run", False):
+        raise ToolError("external requires explicit dry_run=true for offline replay")
+    for field in ("adapter", "semantic_map", "report"):
+        _require_str(args, field)
+    return True
+
+
 def _tool_run_batch(args: Dict[str, Any]) -> Dict[str, Any]:
     executor = args.get("executor", "mock")
-    if executor not in ("mock", "playwright", "http", "l1-fuzz"):
-        raise ToolError("'executor' must be one of mock, playwright, http, l1-fuzz")
+    if executor not in ("mock", "playwright", "http", "l1-fuzz", "external"):
+        raise ToolError("'executor' must be one of mock, playwright, http, l1-fuzz, external")
     argv = ["--executor", executor]
-    if _bool(args, "dry_run", True):
+    if _validated_dry_run(args):
         argv.append("--dry-run")
     _opt(argv, "--adapter", _opt_str(args, "adapter"))
     _opt(argv, "--product-cwd", _opt_str(args, "product_cwd"))
@@ -171,7 +182,7 @@ def _tool_run_loop(args: Dict[str, Any]) -> Dict[str, Any]:
         "--product-cwd", _require_str(args, "product_cwd"),
     ]
     _opt(argv, "--executor", _opt_str(args, "executor"))
-    if _bool(args, "dry_run", True):
+    if _validated_dry_run(args):
         argv.append("--dry-run")
     _opt(argv, "--report", _opt_str(args, "report"))
     _opt(argv, "--semantic-map", _opt_str(args, "semantic_map"))
@@ -299,6 +310,19 @@ _LEDGER_OPS = (
     "count_observing_cases",
 )
 
+_EXTERNAL_REPLAY_SCHEMA = {
+    "if": {"required": ["executor"], "properties": {"executor": {"const": "external"}}},
+    "then": {
+        "required": ["dry_run", "adapter", "semantic_map", "report"],
+        "properties": {
+            "dry_run": {"const": True},
+            "adapter": {"pattern": r"\S"},
+            "semantic_map": {"pattern": r"\S"},
+            "report": {"pattern": r"\S"},
+        },
+    },
+}
+
 TOOLS: List[Dict[str, Any]] = [
     {
         "name": "preflight",
@@ -330,19 +354,20 @@ TOOLS: List[Dict[str, Any]] = [
         "description": (
             "Run a single orchestrator batch through the process bus. Defaults to a "
             "safe offline dry-run with the mock executor; set executor and dry_run for "
-            "adapter-driven runs. Publication intent is written to the queue, never pushed."
+            "adapter-driven runs. External replay requires explicit dry_run=true, "
+            "adapter, semantic_map and report. Publication intent is queued, never pushed."
         ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "executor": {"type": "string", "enum": ["mock", "playwright", "http", "l1-fuzz"], "default": "mock"},
+                "executor": {"type": "string", "enum": ["mock", "playwright", "http", "l1-fuzz", "external"], "default": "mock"},
                 "dry_run": {"type": "boolean", "default": True},
                 "adapter": {"type": "string"},
                 "product_cwd": {"type": "string"},
                 "semantic_map": {"type": "string"},
                 "target_plan": {"type": "string"},
-                "report": {"type": "string", "description": "Playwright JSON reporter fixture for dry-run"},
+                "report": {"type": "string", "description": "Playwright report or external observed_states JSON fixture"},
                 "ledger": {"type": "string"},
                 "queue": {"type": "string"},
                 "brief": {"type": "string"},
@@ -353,6 +378,7 @@ TOOLS: List[Dict[str, Any]] = [
                 "timeout_sec": {"type": "integer"},
                 "call_timeout_sec": {"type": "integer", "minimum": 1, "maximum": MAX_TIMEOUT_SEC},
             },
+            **_EXTERNAL_REPLAY_SCHEMA,
         },
         "handler": _tool_run_batch,
     },
@@ -386,6 +412,7 @@ TOOLS: List[Dict[str, Any]] = [
                 "call_timeout_sec": {"type": "integer", "minimum": 1, "maximum": MAX_TIMEOUT_SEC},
             },
             "required": ["adapter", "product_cwd"],
+            **_EXTERNAL_REPLAY_SCHEMA,
         },
         "handler": _tool_run_loop,
     },
